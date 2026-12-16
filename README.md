@@ -35,7 +35,7 @@ Persistente Volumes heißen weiterhin `docker_prometheus_data` und `docker_grafa
 
 Dashboard-Änderungen im Grafana-UI sind nicht automatisch im Repository gespeichert und können durch Provisionierung überschrieben werden. Dauerhafte Änderungen als JSON ins Repository übernehmen.
 
-Grafana ist auf `grafana/grafana:13.3.0` festgelegt (stabile Veröffentlichung vom 27.10.2026). Die übrigen Images verwenden noch `latest`. Vor deren Update getestete Versionen festlegen und den Wechsel mit den bestehenden Volumes prüfen. cAdvisor benötigt in dieser Konfiguration privilegierten Hostzugriff.
+Grafana is pinned to `grafana/grafana:13.4.0`. The other services still use `latest`. Avoid pulling unrelated images during a Grafana upgrade. cAdvisor runs with privileged host access.
 
 ## Prüfung vor Deployment
 
@@ -50,19 +50,13 @@ Nach Deployment in Grafana über Explore `up` abfragen: alle drei konfigurierten
 
 Es werden keine Hostports veröffentlicht; der Zugriff erfolgt über Traefik. Ein unverändertes lokales `docker compose up` ohne Dokploy-Netzwerk und Traefik ist daher kein vollständiges lokales Setup.
 
-## Grafana aktualisieren
+## Upgrade Grafana to 13.4.0
 
-1. Aktuelle Grafana-Version und Image-ID notieren.
-2. Grafana stoppen und das vollständige Volume `docker_grafana_data` sichern (einschließlich SQLite-Datenbank). Die Sicherung außerhalb des Volumes aufbewahren. Danach Grafana bei Bedarf wieder starten, bis das Deployment bereit ist.
-3. In Dokploy den Branch `feature/evmanager-monitoring-dashboard` mit der aktualisierten Compose-Datei manuell deployen. Das Image `grafana/grafana:13.3.0` muss dabei heruntergeladen werden.
-4. Startlogs auf Migrations- und Provisionierungsfehler prüfen. Login, beide Dashboards und die Prometheus-Datenquelle testen. Die laufende Version über `/api/health` prüfen; erwartet wird `13.3.0`.
+1. Record the current image ID, deployed Git revision and Grafana version. Save the Dokploy configuration securely. Confirm that Grafana uses the existing `docker_grafana_data` volume.
+2. On the Docker host, run `sudo bash scripts/backup-grafana.sh` from this checkout. The script stops only Grafana, archives the volume under `/var/backups/evmanager`, verifies the archive and restarts Grafana. Copy the completed backup directory to independent storage and verify it there with `shasum -a 256 -c SHA256SUMS`. Keep the archive private.
+3. Deploy the reviewed revision of `docker-compose.yml` in the existing Dokploy monitoring stack. Keep the existing volume and configuration. Do not remove volumes or force a refresh of unrelated images.
+4. Check startup logs for migration or provisioning errors. Confirm that `/api/health` reports version `13.4.0` and database status `ok`. Sign in, open both dashboards and run `up` in Explore. Confirm that Prometheus, cAdvisor and node-exporter are healthy.
 
-Benutzer, Passwort und Einstellungen bleiben im bestehenden Volume erhalten. Kein neues Volume anlegen und keine Volumes löschen.
+For rollback, stop Grafana and preserve the failed state. Restore the verified pre-upgrade data into a clean volume with the original ownership and permissions. Point the previous image and configuration at the restored volume. Verify health and dashboard access before retiring any backup.
 
-Grafana 13 migriert beim ersten Start einer älteren Installation Dashboard- und Ordnerdaten in Unified Storage. Für einen Rollback die Sicherung von vor dem Update zusammen mit dem vorherigen Image wiederherstellen; ein bloßer Wechsel auf einen älteren Image-Tag genügt nicht.
-
-Offizielle Hinweise:
-- https://grafana.com/grafana/download/13.3.0?edition=oss
-- https://grafana.com/docs/grafana/latest/upgrade-guide/upgrade-v13/upgrade-v13.0/
-
-Die Änderung ist im Repository vorbereitet. Ein Laufzeittest und die Migration müssen auf dem Dokploy-Host geprüft werden.
+[Docker image](https://grafana.com/grafana/download/13.4.0?edition=oss&platform=docker) · [Upgrade guide](https://grafana.com/docs/grafana/latest/upgrade-guide/upgrade-v13/upgrade-v13.4/)
